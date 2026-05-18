@@ -1,0 +1,73 @@
+// NutriFund Prisma Schema
+// Run: npx prisma migrate dev --name init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Campaign ─────────────────────────────────────────────────────────────────
+
+model Campaign {
+  id               String           @id @default(cuid())
+  title            String
+  description      String
+  organizationName String
+  organizationLogo String?
+  targetAmount     Float            // in XLM
+  raisedAmount     Float            @default(0)
+  currency         Currency         @default(XLM)
+  category         CampaignCategory
+  location         String
+  imageUrl         String?
+  stellarAddress   String           // receiving Stellar wallet
+  isActive         Boolean          @default(true)
+  startDate        DateTime         @default(now())
+  endDate          DateTime?
+  donorCount       Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  donations        Donation[]
+
+  @@map("campaigns")
+}
+
+// ─── Donation ─────────────────────────────────────────────────────────────────
+
+model Donation {
+  id           String   @id @default(cuid())
+  campaignId   String
+  donorAddress String   // Stellar public key
+  amount       Float
+  currency     Currency @default(XLM)
+  txHash       String   @unique  // Stellar transaction hash
+  message      String?
+  isAnonymous  Boolean  @default(false)
+  verified     Boolean  @default(false)  // verified on Stellar network
+  createdAt    DateTime @default(now())
+
+  campaign     Campaign @relation(fields: [campaignId], references: [id])
+
+  @@map("donations")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Currency {
+  XLM
+  USDC
+}
+
+enum CampaignCategory {
+  child_nutrition
+  food_outreach
+  community_feeding
+  emergency_relief
+  school_meals
+  maternal_health
+}

@@ -1,0 +1,40 @@
+{
+  "name": "nutrifund-backend",
+  "version": "0.1.0",
+  "description": "NutriFund backend API — campaign and donation management",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "db:migrate": "prisma migrate dev",
+    "db:generate": "prisma generate",
+    "db:seed": "ts-node prisma/seed.ts",
+    "db:studio": "prisma studio",
+    "lint": "eslint src --ext .ts"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "cors": "^2.8.5",
+    "helmet": "^7.1.0",
+    "morgan": "^1.10.0",
+    "dotenv": "^16.4.5",
+    "@prisma/client": "^5.15.0",
+    "@stellar/stellar-sdk": "^12.0.0",
+    "zod": "^3.23.8",
+    "express-rate-limit": "^7.3.1",
+    "winston": "^3.13.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/cors": "^2.8.17",
+    "@types/morgan": "^1.9.9",
+    "@types/node": "^20",
+    "typescript": "^5.4.5",
+    "ts-node-dev": "^2.0.0",
+    "prisma": "^5.15.0",
+    "@typescript-eslint/eslint-plugin": "^7.13.0",
+    "@typescript-eslint/parser": "^7.13.0",
+    "eslint": "^8.57.0"
+  }
+}
