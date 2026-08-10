@@ -30,9 +30,11 @@ export async function getDonations(
     const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
     const skip = (page - 1) * limit;
     const campaignId = req.query.campaignId as string | undefined;
+    const donorAddress = req.query.donorAddress as string | undefined;
 
     const where = {
       ...(campaignId && { campaignId }),
+      ...(donorAddress && { donorAddress }),
     };
 
     const [donations, total] = await Promise.all([

@@ -53,6 +53,8 @@ model Donation {
 
   campaign     Campaign @relation(fields: [campaignId], references: [id])
 
+  @@index([donorAddress])
+  @@index([campaignId])
   @@map("donations")
 }
 
