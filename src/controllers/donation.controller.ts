@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { prisma } from "../config/database";
-import { verifyTransaction } from "../services/stellar.service";
+import { verifyDonationPayment } from "../services/stellar.service";
 import { createError } from "../middlewares/error.middleware";
 import { logger } from "../utils/logger";
 
@@ -112,8 +112,14 @@ export async function createDonation(
       },
     });
 
-    // Background verification
-    verifyTransaction(data.txHash)
+    // Background verification — confirms the tx hash is a real payment to
+    // this campaign's address, for the claimed amount and asset, not just
+    // that the hash exists.
+    verifyDonationPayment(data.txHash, {
+      destination: campaign.stellarAddress,
+      amount: data.amount,
+      asset: data.currency,
+    })
       .then(async (txDetails) => {
         if (txDetails) {
           await prisma.donation.update({
@@ -121,6 +127,10 @@ export async function createDonation(
             data: { verified: true },
           });
           logger.info(`Donation ${donation.id} verified on Stellar`);
+        } else {
+          logger.warn(
+            `Donation ${donation.id} (tx ${data.txHash}) could not be verified against campaign ${campaign.id}`
+          );
         }
       })
       .catch((err) => logger.warn(`Background verification failed: ${err}`));
