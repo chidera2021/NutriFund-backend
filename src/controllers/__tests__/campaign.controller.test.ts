@@ -102,6 +102,33 @@ describe("campaign.controller", () => {
 
       expect(res.json).toHaveBeenCalledWith({ success: true, data: campaign });
     });
+
+    it("masks the donor address on anonymous donations in the embedded feed", async () => {
+      const campaign = {
+        id: "c1",
+        title: "Test",
+        donations: [
+          { id: "d1", donorAddress: "GSECRET", isAnonymous: true },
+          { id: "d2", donorAddress: "GPUBLIC", isAnonymous: false },
+        ],
+      };
+      (prisma.campaign.findUnique as jest.Mock).mockResolvedValue(campaign);
+
+      const req = { params: { id: "c1" } } as unknown as Request;
+      const res = mockResponse();
+
+      await getCampaignById(req, res, jest.fn() as NextFunction);
+
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        data: expect.objectContaining({
+          donations: [
+            expect.objectContaining({ id: "d1", donorAddress: "Anonymous" }),
+            expect.objectContaining({ id: "d2", donorAddress: "GPUBLIC" }),
+          ],
+        }),
+      });
+    });
   });
 
   describe("createCampaign", () => {

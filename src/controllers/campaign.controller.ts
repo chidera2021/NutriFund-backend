@@ -103,7 +103,19 @@ export async function getCampaignById(
       return next(createError("Campaign not found", 404));
     }
 
-    res.json({ success: true, data: campaign });
+    // GET /api/donations masks the donor address for anonymous donations;
+    // this endpoint embeds the same donation rows but skipped that step,
+    // so a campaign page would leak the real Stellar address of anyone
+    // who donated anonymously to it.
+    const sanitized = {
+      ...campaign,
+      donations: campaign.donations.map((d) => ({
+        ...d,
+        donorAddress: d.isAnonymous ? "Anonymous" : d.donorAddress,
+      })),
+    };
+
+    res.json({ success: true, data: sanitized });
   } catch (err) {
     next(err);
   }
