@@ -53,5 +53,8 @@ jobs:
       - name: Run migrations
         run: npx prisma migrate deploy
 
+      - name: Run tests
+        run: npm test
+
       - name: Build
         run: npm run build
