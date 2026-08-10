@@ -100,17 +100,12 @@ export async function createDonation(
       return next(createError("Transaction already recorded", 409));
     }
 
-    // Verify transaction on Stellar (async — don't block response)
+    // Record the donation as unverified. Campaign totals are only updated
+    // once verification confirms this is a real payment to this campaign
+    // (see below) — crediting totals up front would let an unverified or
+    // outright fabricated tx hash inflate raisedAmount/donorCount with no
+    // way to roll back once the background check fails.
     const donation = await prisma.donation.create({ data });
-
-    // Update campaign totals
-    await prisma.campaign.update({
-      where: { id: data.campaignId },
-      data: {
-        raisedAmount: { increment: data.amount },
-        donorCount: { increment: 1 },
-      },
-    });
 
     // Background verification — confirms the tx hash is a real payment to
     // this campaign's address, for the claimed amount and asset, not just
@@ -122,10 +117,19 @@ export async function createDonation(
     })
       .then(async (txDetails) => {
         if (txDetails) {
-          await prisma.donation.update({
-            where: { id: donation.id },
-            data: { verified: true },
-          });
+          await prisma.$transaction([
+            prisma.donation.update({
+              where: { id: donation.id },
+              data: { verified: true },
+            }),
+            prisma.campaign.update({
+              where: { id: data.campaignId },
+              data: {
+                raisedAmount: { increment: data.amount },
+                donorCount: { increment: 1 },
+              },
+            }),
+          ]);
           logger.info(`Donation ${donation.id} verified on Stellar`);
         } else {
           logger.warn(
