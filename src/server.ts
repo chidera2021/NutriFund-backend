@@ -10,6 +10,7 @@ import helmet from "helmet";
 import morgan from "morgan";
 import rateLimit from "express-rate-limit";
 
+import authRoutes from "./routes/auth.routes";
 import campaignRoutes from "./routes/campaign.routes";
 import donationRoutes from "./routes/donation.routes";
 import { getStats } from "./controllers/stats.controller";
@@ -51,6 +52,7 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
+app.use("/api/auth", authRoutes);
 app.use("/api/campaigns", campaignRoutes);
 app.use("/api/donations", donationRoutes);
 app.get("/api/stats", getStats);
