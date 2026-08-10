@@ -10,10 +10,13 @@ Node.js + Express API backed by PostgreSQL (via Prisma ORM). Handles campaign CR
 
 - Campaign CRUD with admin protection
 - Donation recording with duplicate prevention
-- Background Stellar transaction verification
-- Public donation feed API
+- Background Stellar transaction verification (destination, amount, and asset must match the campaign — not just tx existence)
+- Campaign totals only reflect **verified** donations, credited atomically once verification succeeds
+- JWT-based admin auth — `ADMIN_SECRET` is exchanged once via login for a short-lived token, never sent on every request
+- Public donation feed API, filterable by campaign or donor address
 - Platform statistics endpoint
-- Rate limiting and security headers
+- Rate limiting (general + a tighter limit on donation submission and admin login) and security headers
+- Deep health check — `/health` actually probes the database
 - Structured logging
 
 ## Tech Stack
@@ -23,7 +26,9 @@ Node.js + Express API backed by PostgreSQL (via Prisma ORM). Handles campaign CR
 - **PostgreSQL** + **Prisma ORM**
 - **Stellar SDK** (transaction verification)
 - **Zod** (request validation)
+- **jsonwebtoken** (admin auth)
 - **Winston** (logging)
+- **Jest** (tests)
 
 ## Prerequisites
 
@@ -42,10 +47,10 @@ npm install
 
 # 3. Configure environment
 cp .env.example .env
-# Edit .env with your DATABASE_URL and other values
+# Edit .env with your DATABASE_URL, ADMIN_SECRET, JWT_SECRET, and other values
 
-# 4. Run database migrations
-npm run db:migrate
+# 4. Apply database migrations
+npx prisma migrate deploy
 
 # 5. Generate Prisma client
 npm run db:generate
@@ -85,14 +90,17 @@ Then set `DATABASE_URL` in `.env`:
 DATABASE_URL="postgresql://postgres:password@localhost:5432/nutrifund?schema=public"
 ```
 
-## Prisma Migration
+## Prisma Migrations
+
+Migrations are committed under `prisma/migrations/` — don't generate the
+schema from scratch locally and assume it matches what's deployed.
 
 ```bash
-# Create and apply a new migration
-npm run db:migrate
-
-# Apply migrations in production
+# Apply existing migrations (production, CI, or a fresh local DB)
 npx prisma migrate deploy
+
+# Create a new migration after editing schema.prisma
+npm run db:migrate
 
 # Open Prisma Studio (GUI)
 npm run db:studio
@@ -108,33 +116,56 @@ npm run db:studio
 | `STELLAR_NETWORK` | `testnet` or `mainnet` | `testnet` |
 | `HORIZON_URL` | Stellar Horizon URL | testnet |
 | `CORS_ORIGINS` | Allowed origins (comma-separated) | `http://localhost:3000` |
-| `ADMIN_SECRET` | Bearer token for admin routes | — |
+| `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` | General API rate limit | `900000` / `100` |
+| `DONATION_RATE_LIMIT_WINDOW_MS` / `DONATION_RATE_LIMIT_MAX` | Rate limit on `POST /api/donations` | `900000` / `10` |
+| `ADMIN_SECRET` | Login credential exchanged for an admin JWT | — |
+| `JWT_SECRET` | Signing secret for admin JWTs | — |
+| `JWT_EXPIRES_IN` | Admin JWT lifetime | `12h` |
 
 ## API Endpoints
+
+### Auth
+```
+POST   /api/auth/admin/login   Exchange ADMIN_SECRET for a JWT (rate-limited)
+```
 
 ### Campaigns
 ```
 GET    /api/campaigns          List campaigns (paginated, filterable)
 GET    /api/campaigns/:id      Get campaign by ID
-POST   /api/campaigns          Create campaign (admin)
-PATCH  /api/campaigns/:id      Update campaign (admin)
-DELETE /api/campaigns/:id      Deactivate campaign (admin)
+POST   /api/campaigns          Create campaign (admin — Bearer <jwt>)
+PATCH  /api/campaigns/:id      Update campaign (admin — Bearer <jwt>)
+DELETE /api/campaigns/:id      Deactivate campaign (admin — Bearer <jwt>)
 ```
 
 ### Donations
 ```
-GET    /api/donations          List donations (paginated)
-POST   /api/donations          Record a donation
+GET    /api/donations          List donations (paginated; filter by campaignId, donorAddress)
+POST   /api/donations          Record a donation (rate-limited)
 GET    /api/donations/:id      Get donation by ID
 ```
 
 ### Stats
 ```
 GET    /api/stats              Platform statistics
-GET    /health                 Health check
+GET    /health                 Health check (includes database connectivity)
+```
+
+### Example: Admin login
+```bash
+curl -X POST http://localhost:4000/api/auth/admin/login \
+  -H "Content-Type: application/json" \
+  -d '{ "secret": "your-admin-secret" }'
+# => { "success": true, "data": { "token": "...", "expiresIn": "12h" } }
 ```
 
 ### Example: Create Donation
+
+Submitting a donation records it as **unverified**; `raisedAmount` and
+`donorCount` on the campaign only update once the background Stellar
+check confirms the tx hash is a real payment to the campaign's
+`stellarAddress`, for this amount and asset.
+
 ```bash
 curl -X POST http://localhost:4000/api/donations \
   -H "Content-Type: application/json" \
@@ -155,35 +186,37 @@ curl -X POST http://localhost:4000/api/donations \
 npm run dev          # Development with hot reload
 npm run build        # Compile TypeScript
 npm run start        # Start compiled server
-npm run db:migrate   # Run Prisma migrations
+npm run db:migrate   # Create + apply a new Prisma migration
 npm run db:seed      # Seed sample data
 npm run db:studio    # Open Prisma Studio
 npm run lint         # ESLint
+npm test             # Jest test suite
 ```
 
 ## Deployment (Railway / Render)
 
 1. Push to GitHub
 2. Connect repo to Railway or Render
-3. Add environment variables in dashboard
+3. Add environment variables in dashboard (including `ADMIN_SECRET` and `JWT_SECRET`)
 4. Set build command: `npm run build`
 5. Set start command: `npm run start`
 6. Add PostgreSQL plugin (Railway) or external DB
+7. Run `npx prisma migrate deploy` as part of the deploy step
 
 ## Architecture
 
 ```
 Express App
-  ├── Routes (campaign, donation, stats)
+  ├── Routes (auth, campaign, donation, stats)
   ├── Controllers (request handling + validation)
   ├── Services (Stellar verification)
-  ├── Middlewares (auth, error, rate limit)
+  ├── Middlewares (JWT auth, error, rate limit)
   └── Prisma ORM → PostgreSQL
 ```
 
 ## Future Improvements
 
-- [ ] JWT authentication for NGO accounts
+- [ ] NGO accounts (multiple admins, not just one shared secret)
 - [ ] Webhook notifications for donation milestones
 - [ ] Soroban contract event indexing
 - [ ] Email receipts for donors
