@@ -20,4 +20,5 @@ export const prisma = {
     groupBy: jest.fn(),
   },
   $transaction: jest.fn(),
+  $queryRaw: jest.fn(),
 };

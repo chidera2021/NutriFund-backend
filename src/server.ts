@@ -13,6 +13,7 @@ import rateLimit from "express-rate-limit";
 import authRoutes from "./routes/auth.routes";
 import campaignRoutes from "./routes/campaign.routes";
 import donationRoutes from "./routes/donation.routes";
+import { getHealth } from "./controllers/health.controller";
 import { getStats } from "./controllers/stats.controller";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 import { logger } from "./utils/logger";
@@ -48,9 +49,7 @@ app.use(morgan("dev"));
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
-app.get("/health", (_req, res) => {
-  res.json({ status: "ok", timestamp: new Date().toISOString() });
-});
+app.get("/health", getHealth);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/campaigns", campaignRoutes);
